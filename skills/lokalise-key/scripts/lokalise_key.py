@@ -84,6 +84,50 @@ def ko_value(k):
     return ""
 
 
+def en_value(k):
+    for t in k.get("translations", []) or []:
+        if str(t.get("language_iso", "")).lower() in ("en", "en_us", "en-us"):
+            return t.get("translation", "")
+    return ""
+
+
+def norm(text):
+    """띄어쓰기, 문장부호를 빼고 비교용으로 만든다."""
+    return "".join(ch for ch in (text or "").lower() if ch.isalnum() or ch in "%[]")
+
+
+COMMON_TAG = "COMMON"
+
+
+def same_text_check(project, ko, tags):
+    """같은 페이지 태그와 COMMON 태그에서 같은 문구, 거의 같은 문구를 찾는다."""
+    pools = {}
+    for t in (tags or []):
+        pools[t] = list_keys(project, {"filter_tags": t})
+    if COMMON_TAG not in pools:
+        pools[COMMON_TAG] = list_keys(project, {"filter_tags": COMMON_TAG})
+    exact_page, exact_common, near = [], [], []
+    seen = set()
+    target, target_n = ko.strip(), norm(ko)
+    for tag, keys in pools.items():
+        for k in keys:
+            kid = k.get("key_id")
+            if kid in seen:
+                continue
+            v = ko_value(k)
+            if not v:
+                continue
+            is_common = tag == COMMON_TAG or key_name(k).upper().startswith("COMMON__")
+            item = {**summarize(k), "en": en_value(k)}
+            if v.strip() == target:
+                (exact_common if is_common else exact_page).append(item)
+                seen.add(kid)
+            elif target_n and norm(v) == target_n:
+                near.append(item)
+                seen.add(kid)
+    return {"same_page": exact_page, "same_common": exact_common, "near": near}
+
+
 def summarize(k):
     return {
         "key_id": k.get("key_id"),
@@ -196,6 +240,10 @@ def cmd_find(a):
     print(json.dumps({"count": len(keys), "keys": keys[: a.limit]}, ensure_ascii=False, indent=1))
 
 
+def cmd_similar(a):
+    print(json.dumps(same_text_check(a.project, a.ko, a.tag), ensure_ascii=False, indent=1))
+
+
 def cmd_get(a):
     keys = list_keys(a.project, {"filter_keys": a.key})
     exact = [summarize(k) for k in keys if key_name(k) == a.key]
@@ -211,11 +259,12 @@ def cmd_create(a):
     if existing:
         print(json.dumps({"created": False, "reason": "이미 있는 키", "keys": [summarize(k) for k in existing]}, ensure_ascii=False, indent=1))
         return
-    if a.tag:
-        same_text = [summarize(k) for k in list_keys(a.project, {"filter_tags": ",".join(a.tag)}) if ko_value(k).strip() == a.ko.strip()]
-        if same_text and not a.allow_duplicate_text:
-            print(json.dumps({"created": False, "reason": "같은 태그에 같은 한국어 값을 가진 키가 있음. 재사용 검토 후 --allow-duplicate-text 로 재실행", "keys": same_text}, ensure_ascii=False, indent=1))
-            return
+    found = same_text_check(a.project, a.ko, a.tag)
+    if (found["same_page"] or found["same_common"]) and not a.allow_duplicate_text:
+        print(json.dumps({"created": False,
+                          "reason": "재사용 후보가 있음(같은 페이지 태그나 COMMON에 같은 한국어 값). 재사용 검토 후 새로 만들 때만 --allow-duplicate-text 로 재실행",
+                          **found}, ensure_ascii=False, indent=1))
+        return
     entry = {
         "key_name": a.key,
         "platforms": platforms,
@@ -225,7 +274,7 @@ def cmd_create(a):
     if a.desc:
         entry["description"] = a.desc
     if a.dry_run:
-        print(json.dumps({"dry_run": True, "would_create": entry}, ensure_ascii=False, indent=1))
+        print(json.dumps({"dry_run": True, "would_create": entry, "near_text_for_reference": found["near"]}, ensure_ascii=False, indent=1))
         return
     res, _ = call("POST", f"/projects/{a.project}/keys", body={"keys": [entry]})
     if res.get("errors"):
@@ -245,6 +294,10 @@ def main():
     f.add_argument("--contains", help="키 이름이나 한국어 값에 들어간 글자로 거르기")
     f.add_argument("--limit", type=int, default=80)
     f.set_defaults(f=cmd_find)
+    m = s.add_parser("similar", help="같은 페이지 태그와 COMMON에서 같은 문구, 거의 같은 문구 찾기")
+    m.add_argument("--ko", required=True)
+    m.add_argument("--tag", action="append")
+    m.set_defaults(f=cmd_similar)
     g = s.add_parser("get")
     g.add_argument("--key", required=True)
     g.set_defaults(f=cmd_get)
