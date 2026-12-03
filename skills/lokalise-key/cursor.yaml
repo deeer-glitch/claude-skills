@@ -1,0 +1,2 @@
+description: "오늘의집 앱 네이티브 화면 문구의 Lokalise 키를 String ID 규칙에 맞춰 제안하고, 확인을 받은 뒤 Lokalise API로 등록하고, 다시 조회해 확인하는 스킬. \"로컬라이즈 키 등록\", \"로컬라이즈 키 값\", \"Lokalise 키\", \"키 값 등록해줘\", \"번역 키 등록\" 같은 표현에 반응. 웹뷰 화면 문구는 키 대상이 아니다."
+alwaysApply: false
