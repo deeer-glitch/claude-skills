@@ -30,7 +30,8 @@ description: >
 - 키가 필요한 것은 **앱 네이티브 화면** 문구뿐이다. 웹뷰 화면(마이페이지 웹뷰, 선물받기 페이지 등) 문구는 키를 만들지 않는다
 - 네이티브인지 모르면 추측하지 말고 과업 기록(결정, 킥오프 메모)을 찾고, 없으면 사용자에게 묻는다
 - 문구는 피그마의 확정 텍스트를 그대로 쓴다. 띄어쓰기, 마침표, 줄바꿈까지 원문 그대로. 줄바꿈은 `\n`이 아니라 실제 줄바꿈으로 넣는다
-- 플랫폼별 동작이 다르면(예: iOS만 알럿, Android는 기존 문구) 키가 필요한 플랫폼만 `--platform`에 넣는다
+- 플랫폼은 기본으로 iOS, Android, Web, Other 네 개 모두 넣는다(팀에서 해 오던 방식, 스크립트 기본값). 네이티브 문구여도 빼지 않는다
+- 플랫폼별 동작이 달라 한쪽에는 문구가 아예 없을 때(예: iOS만 알럿, Android는 기존 문구)만 사용자에게 확인하고 `--platform`을 줄인다
 
 ## 2. 이름 정하기
 
@@ -59,7 +60,7 @@ description: >
 
 ```bash
 python3 scripts/lokalise_key.py create --key <KEY> --ko "<값>" --tag <페이지ID> \
-  --platform ios,android --desc "<화면 위치와 과업>" --dry-run
+  --desc "<화면 위치와 과업>" --dry-run
 python3 scripts/lokalise_key.py create ...   # --dry-run 빼고 실행
 python3 scripts/lokalise_key.py get --key <KEY>
 ```

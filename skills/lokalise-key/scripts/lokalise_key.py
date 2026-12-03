@@ -13,7 +13,7 @@
   lokalise_key.py find --tag PDP --contains GIFT
   lokalise_key.py get --key PDP__GIFT__BUTTON
   lokalise_key.py create --key SETTINGS__MYINFO__LIST__DELIVERYADDRESS --ko "배송지 관리" \
-      --tag SETTINGS --platform ios,android --desc "앱 설정 > 내 정보 관리 목록의 배송지 관리 메뉴" --dry-run
+      --tag SETTINGS --desc "앱 설정 > 내 정보 관리 목록의 배송지 관리 메뉴" --dry-run
 """
 import argparse
 import json
@@ -197,7 +197,7 @@ def main():
     c.add_argument("--key", required=True)
     c.add_argument("--ko", required=True, help="한국어 값")
     c.add_argument("--tag", action="append", help="페이지 ID 태그, 여러 번 가능")
-    c.add_argument("--platform", default="ios,android")
+    c.add_argument("--platform", default="ios,android,web,other")
     c.add_argument("--desc", default="")
     c.add_argument("--dry-run", action="store_true")
     c.add_argument("--allow-duplicate-text", action="store_true")
