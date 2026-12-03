@@ -116,6 +116,61 @@ def ko_iso(project):
     sys.exit("프로젝트에 한국어 언어가 없음")
 
 
+def guard_editable(k, max_days, confirm):
+    """이름 바꾸기, 삭제 전 안전 확인. 막히면 이유를 출력하고 종료."""
+    import time
+    name = key_name(k)
+    reasons = []
+    if confirm != name:
+        reasons.append("--confirm 에 대상 키 이름을 그대로 넣어야 함")
+    if name.upper().startswith("COMMON__"):
+        reasons.append("COMMON 키는 UX Writer만 수정 가능")
+    if "GLB" in (k.get("tags") or []):
+        reasons.append("GLB 태그 키(글로벌 번역 요청됨)")
+    other = [t.get("language_iso") for t in k.get("translations", []) or []
+             if t.get("translation") and not str(t.get("language_iso", "")).lower().startswith("ko")]
+    if other:
+        reasons.append(f"한국어 외 번역이 이미 있음: {other}")
+    age_days = (time.time() - int(k.get("created_at_timestamp") or 0)) / 86400
+    if age_days > max_days:
+        reasons.append(f"만든 지 {age_days:.1f}일, 기준 {max_days}일 초과(개발에 공유됐을 수 있음)")
+    if reasons:
+        print(json.dumps({"done": False, "key": summarize(k), "blocked": reasons}, ensure_ascii=False, indent=1))
+        sys.exit(1)
+
+
+def one_key(project, name):
+    found = [k for k in list_keys(project, {"filter_keys": name}) if key_name(k) == name]
+    if not found:
+        sys.exit(f"키 없음: {name}")
+    return found[0]
+
+
+def cmd_rename(a):
+    k = one_key(a.project, a.key)
+    guard_editable(k, a.max_days, a.confirm)
+    if [x for x in list_keys(a.project, {"filter_keys": a.to}) if key_name(x) == a.to]:
+        sys.exit(f"새 이름이 이미 있음: {a.to}")
+    body = {"key_name": a.to}
+    if a.desc is not None:
+        body["description"] = a.desc
+    if a.dry_run:
+        print(json.dumps({"dry_run": True, "from": a.key, "to": a.to, "body": body}, ensure_ascii=False, indent=1))
+        return
+    res, _ = call("PUT", f"/projects/{a.project}/keys/{k['key_id']}", body=body)
+    print(json.dumps({"done": True, "renamed": summarize(res.get("key", {}))}, ensure_ascii=False, indent=1))
+
+
+def cmd_delete(a):
+    k = one_key(a.project, a.key)
+    guard_editable(k, a.max_days, a.confirm)
+    if a.dry_run:
+        print(json.dumps({"dry_run": True, "would_delete": summarize(k)}, ensure_ascii=False, indent=1))
+        return
+    call("DELETE", f"/projects/{a.project}/keys/{k['key_id']}")
+    print(json.dumps({"done": True, "deleted": summarize(k)}, ensure_ascii=False, indent=1))
+
+
 def cmd_check(a):
     res, _ = call("GET", f"/projects/{a.project}")
     print(json.dumps({"ok": True, "project": res.get("name"), "project_id": a.project}, ensure_ascii=False))
@@ -202,6 +257,20 @@ def main():
     c.add_argument("--dry-run", action="store_true")
     c.add_argument("--allow-duplicate-text", action="store_true")
     c.set_defaults(f=cmd_create)
+    r = s.add_parser("rename", help="방금 만든 키의 이름 바꾸기 (안전 확인 포함)")
+    r.add_argument("--key", required=True)
+    r.add_argument("--to", required=True)
+    r.add_argument("--desc", default=None, help="설명도 바꿀 때")
+    r.add_argument("--confirm", required=True, help="대상 키 이름을 한 번 더")
+    r.add_argument("--max-days", type=float, default=3)
+    r.add_argument("--dry-run", action="store_true")
+    r.set_defaults(f=cmd_rename)
+    d = s.add_parser("delete", help="방금 만든 키 삭제 (안전 확인 포함)")
+    d.add_argument("--key", required=True)
+    d.add_argument("--confirm", required=True, help="대상 키 이름을 한 번 더")
+    d.add_argument("--max-days", type=float, default=3)
+    d.add_argument("--dry-run", action="store_true")
+    d.set_defaults(f=cmd_delete)
     a = p.parse_args()
     a.f(a)
 
